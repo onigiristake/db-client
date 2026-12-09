@@ -1,0 +1,40 @@
+name: dbclient-it
+
+services:
+  bastion1:
+    build: ./ssh
+    environment:
+      TESTER_PASSWORD: ${DBCLIENT_IT_PASSWORD:?DBCLIENT_IT_PASSWORD を設定してください}
+    ports:
+      - "127.0.0.1:2222:22"
+    networks: [edge, inner1]
+
+  bastion2:
+    build: ./ssh
+    environment:
+      TESTER_PASSWORD: ${DBCLIENT_IT_PASSWORD:?DBCLIENT_IT_PASSWORD を設定してください}
+    networks: [inner1, inner2]
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DBCLIENT_IT_PASSWORD:?DBCLIENT_IT_PASSWORD を設定してください}
+    ports:
+      - "127.0.0.1:13306:3306"
+    networks: [inner2, direct]
+
+  mariadb:
+    image: mariadb:11.4
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DBCLIENT_IT_PASSWORD:?DBCLIENT_IT_PASSWORD を設定してください}
+    ports:
+      - "127.0.0.1:13307:3306"
+    networks: [inner2, direct]
+
+networks:
+  edge: {}
+  inner1:
+    internal: true
+  inner2:
+    internal: true
+  direct: {}

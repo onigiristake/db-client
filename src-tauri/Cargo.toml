@@ -1,0 +1,48 @@
+[package]
+name = "db-client"
+version = "0.2.0"
+description = "Desktop database client for MySQL, MariaDB and SQLite"
+authors = ["onigiristake"]
+edition = "2024"
+rust-version = "1.90"
+
+[lib]
+name = "db_client_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "fs"] }
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
+tracing-appender = "0.2"
+uuid = { version = "1", features = ["v4", "serde"] }
+russh = { version = "0.65", default-features = false, features = ["ring", "flate2", "rsa"] }
+mysql_async = { version = "0.37", default-features = false, features = ["default-rustls-ring"] }
+rusqlite = { version = "0.43", features = ["bundled", "column_decltype", "column_metadata"] }
+keyring = "4"
+csv = "1"
+glob = "0.3"
+base64 = "0.22"
+hmac = "0.12"
+sha1 = "0.10"
+futures-util = "0.3"
+window-vibrancy = "0.8"
+zip = { version = "9", default-features = false, features = ["deflate-flate2", "time"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

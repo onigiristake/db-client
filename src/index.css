@@ -1,0 +1,187 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-window: var(--window);
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-elevated: var(--elevated);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-text: var(--accent-text);
+  --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-fg);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-selection: var(--selection);
+  --color-row-alt: var(--row-alt);
+  --color-row-hover: var(--row-hover);
+  --color-edited: var(--edited);
+  --color-added: var(--added);
+  --color-deleted: var(--deleted);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+@utility glass {
+  background-color: var(--glass);
+}
+
+@utility glass-tint {
+  background-color: var(--tint);
+}
+
+@utility surface {
+  background-color: var(--surface);
+}
+
+@utility ornament {
+  border: 1px solid var(--border);
+  background-color: var(--glass-strong);
+}
+
+@layer base {
+  :root,
+  [data-theme-scope] {
+    --window: #ffffff;
+    --glass: #ffffff;
+    --tint: #ffffff;
+    --glass-strong: #ffffff;
+    --glass-edge: transparent;
+    --glass-highlight: transparent;
+    --glass-shadow: 0 0 0 transparent;
+    --overlay-shadow: 0 0 0 transparent;
+    --glass-filter: none;
+    --surface: #ffffff;
+    --bg: transparent;
+    --panel: #ffffff;
+    --elevated: #ffffff;
+    --fg: #1d1d1f;
+    --muted: #57585f;
+    --border: rgba(0, 0, 0, 0.1);
+    --danger: #c62828;
+    --danger-fg: #ffffff;
+    --success: #1e7f3c;
+    --warning: #a15c00;
+    --row-alt: rgba(0, 0, 0, 0.025);
+    --row-hover: rgba(0, 0, 0, 0.05);
+    --edited: #fdf0c4;
+    --added: #d7f5df;
+    --deleted: #fbdada;
+    --syn-keyword: #ad3da4;
+    --syn-string: #c41a16;
+    --syn-number: #1c00cf;
+    --syn-comment: #5d6c79;
+    --syn-operator: #3c3c43;
+    --caret: #1d1d1f;
+    --accent-soft-amount: 14%;
+    --selection-amount: 22%;
+    --accent-glow-amount: 0%;
+    --accent-soft: color-mix(in srgb, var(--accent) var(--accent-soft-amount), transparent);
+    --selection: color-mix(in srgb, var(--accent) var(--selection-amount), transparent);
+    --accent-glow: color-mix(in srgb, var(--accent) var(--accent-glow-amount), transparent);
+  }
+
+  [data-appearance="dark"] {
+    --window: #1e1e1e;
+    --glass: #1e1e1e;
+    --tint: #1e1e1e;
+    --glass-strong: #1e1e1e;
+    --surface: #1e1e1e;
+    --panel: #1e1e1e;
+    --elevated: #1e1e1e;
+    --fg: #f2f2f5;
+    --muted: #a9aab3;
+    --border: rgba(255, 255, 255, 0.12);
+    --danger: #ff6b6b;
+    --danger-fg: #1e1f24;
+    --success: #4ade80;
+    --warning: #fbbf24;
+    --row-alt: rgba(255, 255, 255, 0.03);
+    --row-hover: rgba(255, 255, 255, 0.06);
+    --edited: #4a3d12;
+    --added: #173a26;
+    --deleted: #4a1d1d;
+    --syn-keyword: #ff7ab2;
+    --syn-string: #ff8170;
+    --syn-number: #d9c97c;
+    --syn-comment: #8e9aa6;
+    --syn-operator: #d0d0d8;
+    --caret: #f5f5f7;
+    --accent-soft-amount: 22%;
+    --selection-amount: 32%;
+    --accent-glow-amount: 0%;
+  }
+
+  header[data-titlebar] {
+    box-shadow: inset 0 -1px 0 var(--border);
+  }
+
+  header[data-titlebar][data-connected] {
+    box-shadow:
+      inset 0 2px 0 var(--accent),
+      inset 0 -1px 0 var(--border);
+  }
+
+  [data-rail] {
+    background-color: var(--window);
+    box-shadow: inset -1px 0 0 var(--border);
+  }
+
+  [data-workspace] [role="tablist"][data-tabstrip] {
+    box-shadow: inset 0 -1px 0 var(--border);
+  }
+
+  [role="tablist"] > [role="tab"][aria-selected="true"],
+  [role="group"] > button[aria-pressed="true"] {
+    background-color: var(--accent-soft);
+  }
+
+  [data-separator] {
+    background-color: var(--border);
+  }
+
+  [data-separator="active"],
+  [data-separator="focus"] {
+    background-color: var(--accent);
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html {
+  --font-system:
+    system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+  background: var(--window);
+}
+
+body {
+  margin: 0;
+  color: var(--fg);
+  font-family: var(--font-system);
+  font-size: 13px;
+  overflow: hidden;
+  user-select: none;
+}
+
+input,
+textarea,
+select,
+.selectable {
+  user-select: text;
+}
+
+::selection {
+  background: var(--selection);
+}
+
+*:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 1px;
+}
