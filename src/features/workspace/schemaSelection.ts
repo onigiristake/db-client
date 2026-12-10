@@ -11,6 +11,11 @@ export interface SelectionModifiers extends ModifierKeys {
   shiftKey: boolean;
 }
 
+export interface SelectAllKeyEvent extends SelectionModifiers {
+  altKey: boolean;
+  key: string;
+}
+
 export type SelectionMode = "single" | "toggle" | "range";
 
 export const EMPTY_SCHEMA_SELECTION: SchemaSelection = {
@@ -71,5 +76,41 @@ export function nextSchemaSelection(
     database,
     names: new Set(visibleNames.slice(start, end + 1)),
     anchor: current.anchor,
+  };
+}
+
+/**
+ * 全選択のキー（macOS は ⌘A、それ以外は Ctrl+A）かを返す。Shift・Option（Alt）を一緒に押しているときは false。
+ *
+ * @param event 押されたキーと修飾キー
+ * @param platform OS の種類（`app_info` の platform）
+ * @returns 全選択のキーなら true
+ */
+export function isSelectAllKey(event: SelectAllKeyEvent, platform: string | null): boolean {
+  return (
+    isPrimaryModifier(event, platform) &&
+    !event.shiftKey &&
+    !event.altKey &&
+    event.key.toLowerCase() === "a"
+  );
+}
+
+/**
+ * 表示中のテーブルをすべて選んだ選択を返す。同じ DB の選択なら起点を引き継ぐ。
+ *
+ * @param current 今の選択
+ * @param database DB 名
+ * @param visibleNames その DB で表示中のテーブル名（表示順）
+ * @returns 新しい選択
+ */
+export function selectAllSchemaSelection(
+  current: SchemaSelection,
+  database: string,
+  visibleNames: readonly string[],
+): SchemaSelection {
+  return {
+    database,
+    names: new Set(visibleNames),
+    anchor: current.database === database ? current.anchor : null,
   };
 }

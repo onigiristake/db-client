@@ -35,6 +35,7 @@ const INDENT_OPTIONS: readonly { id: SqlIndent; label: string }[] = [
   { id: "spaces2", label: "2 スペース" },
   { id: "spaces4", label: "4 スペース" },
   { id: "tab", label: "タブ" },
+  { id: "none", label: "なし" },
 ];
 
 const NEXT_KEYS = new Set(["ArrowDown", "ArrowRight"]);

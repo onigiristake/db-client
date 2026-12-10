@@ -35,6 +35,7 @@ import { useSettings } from "../../stores/settings";
 import { accessOf, dataEditDenial, withDataEditUnlocked } from "../profiles/accessProfiles";
 import { formatShortcut, resolveShortcuts } from "../../app/shortcutKeys";
 import {
+  toSavedQueryLink,
   useWorkspaces,
   type SidebarView,
   type Workspace,
@@ -371,7 +372,9 @@ export const WorkspaceView = memo(function WorkspaceView({
             {workspace.sidebar === "saved" && (
               <SavedQueriesPanel
                 connectionId={workspace.connection.id}
-                onOpen={(sql) => openSql(workspace.id, sql)}
+                onOpen={(query) =>
+                  openSql(workspace.id, query.sql, query.name, toSavedQueryLink(query))
+                }
                 refreshKey={savedVersion}
               />
             )}

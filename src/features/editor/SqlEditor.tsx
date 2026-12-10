@@ -9,6 +9,7 @@ import { useSettings } from "../../stores/settings";
 import { actionFor, resolveShortcuts, type ShortcutAction } from "../../app/shortcutKeys";
 import { APP_ACTIONS, runAppAction } from "../../app/useAppShortcuts";
 import { editorTheme } from "./editorTheme";
+import { keepIndentOnNewline } from "./keepIndent";
 import { languageSchema, sqlCompletionSource } from "./sqlCompletion";
 
 export type RunMode = "current" | "all";
@@ -84,6 +85,7 @@ const shortcutKeyHandler = Prec.highest(
  * キーは押したときの設定を読むので、設定を変えるとすぐに効く。
  * 補完は、FROM・JOIN などの位置で頭文字に合うテーブルを別名付きで先頭に出し、修飾なしの位置では文中のテーブルの列名を出す。
  * スキーマは補完用の DB の下に置くので、`db.table` と書いたテーブルやその別名でも列を出せる。
+ * 改行したときは、改行した行の字下げをそのまま新しい行に付ける。
  *
  * @param props 内容・変更時の処理・方言・補完用のスキーマ（テーブル名から列名への対応）・そのスキーマの DB 名・
  *   実行時の処理・整形時の処理・エディタができたときの処理
@@ -149,6 +151,7 @@ export function SqlEditor({
     return [
       sql({ dialect, ...languageSchema(schema, database), upperCaseKeywords: true }),
       dialect.language.data.of({ autocomplete: sqlCompletionSource(dialect, schema) }),
+      keepIndentOnNewline,
       shortcutKeyHandler,
       EditorView.lineWrapping,
       ...editorTheme,

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   EMPTY_SCHEMA_SELECTION,
+  isSelectAllKey,
   nextSchemaSelection,
+  selectAllSchemaSelection,
   selectionModeOf,
   type SchemaSelection,
 } from "./schemaSelection";
@@ -89,5 +91,47 @@ describe("nextSchemaSelection", () => {
     const hidden = nextSchemaSelection(selection(["z"], "z"), "shop", "c", VISIBLE, "range");
     expect(namesOf(hidden)).toEqual(["c"]);
     expect(hidden.anchor).toBe("c");
+  });
+});
+
+describe("isSelectAllKey", () => {
+  const keys = { shiftKey: false, altKey: false, metaKey: false, ctrlKey: false, key: "a" };
+
+  it("macOS は ⌘A、Windows などは Ctrl+A を全選択にする", () => {
+    expect(isSelectAllKey({ ...keys, metaKey: true }, "macos")).toBe(true);
+    expect(isSelectAllKey({ ...keys, ctrlKey: true }, "windows")).toBe(true);
+    expect(isSelectAllKey({ ...keys, metaKey: true, key: "A" }, "macos")).toBe(true);
+  });
+
+  it("OS の主な修飾キーでない組み合わせは全選択にしない", () => {
+    expect(isSelectAllKey({ ...keys, ctrlKey: true }, "macos")).toBe(false);
+    expect(isSelectAllKey({ ...keys, metaKey: true }, "windows")).toBe(false);
+    expect(isSelectAllKey(keys, "macos")).toBe(false);
+  });
+
+  it("Shift・Option（Alt）を一緒に押したときと、A 以外のキーは全選択にしない", () => {
+    expect(isSelectAllKey({ ...keys, metaKey: true, shiftKey: true }, "macos")).toBe(false);
+    expect(isSelectAllKey({ ...keys, metaKey: true, altKey: true }, "macos")).toBe(false);
+    expect(isSelectAllKey({ ...keys, metaKey: true, key: "c" }, "macos")).toBe(false);
+  });
+});
+
+describe("selectAllSchemaSelection", () => {
+  it("表示中のテーブルをすべて選び、同じ DB なら起点を引き継ぐ", () => {
+    const result = selectAllSchemaSelection(selection(["b"], "b"), "shop", VISIBLE);
+    expect(namesOf(result)).toEqual(VISIBLE);
+    expect(result.anchor).toBe("b");
+  });
+
+  it("絞り込みで隠れているテーブルは選ばない", () => {
+    const result = selectAllSchemaSelection(selection(["e"], "e"), "shop", ["a", "c"]);
+    expect(namesOf(result)).toEqual(["a", "c"]);
+  });
+
+  it("別の DB の選択からは起点を引き継がない", () => {
+    const result = selectAllSchemaSelection(selection(["a"], "a"), "other", ["x", "y"]);
+    expect(result.database).toBe("other");
+    expect(namesOf(result)).toEqual(["x", "y"]);
+    expect(result.anchor).toBeNull();
   });
 });

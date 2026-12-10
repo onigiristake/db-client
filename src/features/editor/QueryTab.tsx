@@ -1,14 +1,18 @@
-import { memo, useCallback, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { FastForward, Play, Save, Square, WandSparkles } from "lucide-react";
-import { api, errorMessage, type Dialect, type Driver } from "../../lib/ipc";
+import { api, errorMessage, type Dialect, type Driver, type SavedQuery } from "../../lib/ipc";
 import { Button } from "../../components/ui/button";
 import { toast } from "../../components/ui/toast";
 import { confirmDialog } from "../../components/ui/confirm";
 import { ContextMenu } from "../../components/ui/menu";
 import { copyText } from "../../lib/clipboard";
-import { useWorkspaces, type QueryTab as QueryTabState } from "../../stores/workspaces";
+import {
+  toSavedQueryLink,
+  useWorkspaces,
+  type QueryTab as QueryTabState,
+} from "../../stores/workspaces";
 import { useSettings } from "../../stores/settings";
 import { useAppearance } from "../../stores/appearance";
 import { formatShortcut, resolveShortcuts } from "../../app/shortcutKeys";
@@ -37,7 +41,11 @@ function changesSchema(sql: string, dialect: Dialect): boolean {
 /**
  * SQL エディタと実行結果を上下に並べたタブ。実行・すべて実行・中止・整形・保存は、エディタの枠の中の行番号の左に、小さなアイコンのボタンで縦に並べる
  * （名前とキーはマウスを乗せると出す）。
- * エディタの右クリックは、整形・切り取り・コピー・すべて選択のメニューにする（貼り付けは ⌘V・Ctrl+V を使う）。
+ * エディタの右クリックは、整形・切り取り・コピー・すべて選択・名前を付けて保存のメニューにする（貼り付けは ⌘V・Ctrl+V を使う）。
+ * 保存は、タブが保存クエリにひも付いていれば確認せずにその保存クエリへ上書きし、ひも付いていなければ名前を付けて保存する
+ * ダイアログを開く。名前を付けて保存したら、タブをその保存クエリにひも付ける。
+ * タブを開いたとき（エディタを作ったとき）と、空のタブに SQL を入れたとき（`editorFocusRequest` が増えたとき）は、
+ * エディタにカーソルを置く。タブは開いたときに表示中のタブになるため、そのまま入力できる。
  * 入力のたびに他のタブが描き直されないよう、必要な値だけを受け取る。
  * 結果を編集して未適用の変更があるときに実行すると、破棄してよいかを確かめる。
  *
@@ -72,9 +80,11 @@ export const QueryTab = memo(function QueryTab({
 }) {
   const setQuerySql = useWorkspaces((state) => state.setQuerySql);
   const update = useWorkspaces((state) => state.update);
+  const linkSavedQuery = useWorkspaces((state) => state.linkSavedQuery);
   const [record, setRecord] = useState<ExecutionRecord | null>(null);
   const [running, setRunning] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
+  const pendingSaveAsRef = useRef(false);
   const viewRef = useRef<EditorView | null>(null);
   const platform = useAppearance((state) => state.platform);
   const runCurrentKey = useSettings(
@@ -98,7 +108,13 @@ export const QueryTab = memo(function QueryTab({
   );
   const onCreateView = useCallback((view: EditorView) => {
     viewRef.current = view;
+    view.focus();
   }, []);
+  const editorFocusRequest = tab.editorFocusRequest;
+
+  useEffect(() => {
+    if (editorFocusRequest !== undefined) viewRef.current?.focus();
+  }, [editorFocusRequest]);
 
   /**
    * SQL を実行し、結果と現在の DB を反映する。DDL を含むときはスキーマツリーを読み直す。実行中なら何もしない。
@@ -280,6 +296,50 @@ export const QueryTab = memo(function QueryTab({
   };
 
   /**
+   * タブが保存クエリにひも付いていれば、エディタの SQL で確認せずに上書きする（名前と使える接続は変えない）。
+   * ひも付いていなければ、名前を付けて保存するダイアログを開く。
+   */
+  const save = async () => {
+    const link = tab.savedQuery;
+    if (!link) {
+      setSaveOpen(true);
+      return;
+    }
+    try {
+      await api.savedQuerySave({ ...link, sql: tab.sql, updatedAt: 0 });
+      toast.success(`「${link.name}」に上書き保存しました`);
+      onSavedQueriesChange();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  };
+
+  /**
+   * 名前を付けて保存した保存クエリにタブをひも付け、保存クエリの一覧に知らせる。
+   *
+   * @param saved 保存した保存クエリ
+   */
+  const onSavedAs = (saved: SavedQuery) => {
+    linkSavedQuery(workspaceId, tabId, toSavedQueryLink(saved));
+    onSavedQueriesChange();
+  };
+
+  /**
+   * 右クリックのメニューが閉じてフォーカスを戻すときに、エディタにカーソルを戻す。
+   * メニューで「名前を付けて保存…」を選んでいれば、そのあとでダイアログを開く。メニューで選んだときに開くと、
+   * 閉じたメニューがフォーカスを戻す先がダイアログの外になり、入力欄からカーソルが外れてしまうため。
+   *
+   * @param event フォーカスを戻すイベント
+   */
+  const onMenuCloseAutoFocus = (event: Event) => {
+    event.preventDefault();
+    viewRef.current?.focus();
+    if (!pendingSaveAsRef.current) return;
+    pendingSaveAsRef.current = false;
+    setSaveOpen(true);
+  };
+
+  /**
    * 実行中のクエリを止める。
    */
   const cancel = async () => {
@@ -289,6 +349,8 @@ export const QueryTab = memo(function QueryTab({
       toast.error(`中止できませんでした: ${errorMessage(error)}`);
     }
   };
+
+  const saveLabel = tab.savedQuery ? `「${tab.savedQuery.name}」に上書き保存` : "保存";
 
   return (
     <div className="h-full">
@@ -350,9 +412,9 @@ export const QueryTab = memo(function QueryTab({
               size="icon"
               variant="ghost"
               className={EDITOR_ACTION_CLASSES}
-              aria-label="保存"
-              title="保存"
-              onClick={() => setSaveOpen(true)}
+              aria-label={saveLabel}
+              title={saveLabel}
+              onClick={() => void save()}
               disabled={!tab.sql.trim()}
             >
               <Save size={EDITOR_ACTION_ICON_SIZE} />
@@ -375,11 +437,15 @@ export const QueryTab = memo(function QueryTab({
                 onSelect: () => void copySelection(false),
               },
               { label: "すべて選択", onSelect: selectAll },
+              {
+                label: "名前を付けて保存…",
+                disabled: !tab.sql.trim(),
+                onSelect: () => {
+                  pendingSaveAsRef.current = true;
+                },
+              },
             ]}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              viewRef.current?.focus();
-            }}
+            onCloseAutoFocus={onMenuCloseAutoFocus}
           >
             <div
               className="min-w-0 flex-1"
@@ -420,7 +486,7 @@ export const QueryTab = memo(function QueryTab({
         sql={tab.sql}
         connectionId={connectionId}
         onClose={() => setSaveOpen(false)}
-        onSaved={onSavedQueriesChange}
+        onSaved={onSavedAs}
       />
     </div>
   );

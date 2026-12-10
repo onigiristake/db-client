@@ -1,13 +1,27 @@
 import { create } from "zustand";
-import { api, errorMessage, type ConnectionProfile, type SessionInfo } from "../lib/ipc";
+import {
+  api,
+  errorMessage,
+  type ConnectionProfile,
+  type SavedQuery,
+  type SessionInfo,
+} from "../lib/ipc";
 import { newId } from "../lib/id";
 import { closeAllTabs, closeOtherTabs, closeTabsToRight, moveTab } from "./workspaceTabs";
+
+export interface SavedQueryLink {
+  id: string;
+  name: string;
+  connectionId: string | null;
+}
 
 export interface QueryTab {
   id: string;
   kind: "query";
   title: string;
   sql: string;
+  editorFocusRequest?: number;
+  savedQuery?: SavedQueryLink;
 }
 
 export interface TableTab {
@@ -58,8 +72,20 @@ interface WorkspacesState {
   moveTab: (id: string, tabId: string, targetTabId: string) => void;
   setActiveTab: (id: string, tabId: string) => void;
   setQuerySql: (id: string, tabId: string, sql: string) => void;
-  openSql: (id: string, sql: string, title?: string) => void;
+  openSql: (id: string, sql: string, title?: string, savedQuery?: SavedQueryLink) => void;
+  linkSavedQuery: (id: string, tabId: string, link: SavedQueryLink) => void;
+  forgetSavedQuery: (savedQueryId: string) => void;
   toggleSidebar: (id: string) => void;
+}
+
+/**
+ * 保存クエリから、クエリタブにひも付けておく値（ID・名前・接続定義の ID）だけを取り出す。
+ *
+ * @param query 保存クエリ
+ * @returns タブにひも付ける保存クエリ
+ */
+export function toSavedQueryLink(query: SavedQuery): SavedQueryLink {
+  return { id: query.id, name: query.name, connectionId: query.connectionId };
 }
 
 /**
@@ -68,10 +94,11 @@ interface WorkspacesState {
  * @param index 見出しに付ける番号
  * @param sql 最初に入れておく SQL
  * @param title 見出し（省略時は「クエリ 番号」）
+ * @param savedQuery ひも付ける保存クエリ（なければひも付けない）
  * @returns クエリタブ
  */
-function queryTab(index: number, sql = "", title?: string): QueryTab {
-  return { id: newId(), kind: "query", title: title ?? `クエリ ${index}`, sql };
+function queryTab(index: number, sql = "", title?: string, savedQuery?: SavedQueryLink): QueryTab {
+  return { id: newId(), kind: "query", title: title ?? `クエリ ${index}`, sql, savedQuery };
 }
 
 /**
@@ -80,11 +107,17 @@ function queryTab(index: number, sql = "", title?: string): QueryTab {
  * @param workspace ワークスペース
  * @param sql 最初に入れておく SQL
  * @param title 見出し（省略時は「クエリ 番号」）
+ * @param savedQuery ひも付ける保存クエリ（なければひも付けない）
  * @returns タブを足したワークスペース
  */
-function withNewQueryTab(workspace: Workspace, sql?: string, title?: string): Workspace {
+function withNewQueryTab(
+  workspace: Workspace,
+  sql?: string,
+  title?: string,
+  savedQuery?: SavedQueryLink,
+): Workspace {
   const number = workspace.queryCounter + 1;
-  const tab = queryTab(number, sql, title);
+  const tab = queryTab(number, sql, title, savedQuery);
   return {
     ...workspace,
     tabs: [...workspace.tabs, tab],
@@ -226,15 +259,76 @@ export const useWorkspaces = create<WorkspacesState>((set, get) => {
           tab.id === tabId && tab.kind === "query" ? { ...tab, sql } : tab,
         ),
       })),
-    openSql: (id, sql, title) =>
+    /**
+     * SQL をクエリタブで開く。表示中のタブが空のクエリタブならそこに入れ、エディタにカーソルを置くよう頼む
+     * （`editorFocusRequest` を増やす）。そうでなければ新しいクエリタブを足す（新しいタブはエディタを作ったときにカーソルを置く）。
+     * 開いたタブは `savedQuery` にひも付ける。空のタブに入れるときも、前のひも付けは `savedQuery` で置き換える
+     * （省略時は外す。別の SQL で元の保存クエリを上書きしないため）。
+     *
+     * @param id ワークスペース ID
+     * @param sql 開く SQL
+     * @param title 見出し（省略時は今の見出しか「クエリ 番号」）
+     * @param savedQuery ひも付ける保存クエリ（保存クエリを開くとき）
+     */
+    openSql: (id, sql, title, savedQuery) =>
       mutate(id, (w) => {
         const active = w.tabs.find((tab) => tab.id === w.activeTabId);
         if (active?.kind === "query" && active.sql.trim() === "") {
-          const filled = { ...active, sql, title: title ?? active.title };
+          const filled = {
+            ...active,
+            sql,
+            title: title ?? active.title,
+            savedQuery,
+            editorFocusRequest: (active.editorFocusRequest ?? 0) + 1,
+          };
           return { ...w, tabs: w.tabs.map((tab) => (tab.id === active.id ? filled : tab)) };
         }
-        return withNewQueryTab(w, sql, title);
+        return withNewQueryTab(w, sql, title, savedQuery);
       }),
+    /**
+     * クエリタブを保存クエリにひも付け、見出しをクエリ名にする。以後そのタブの保存は、この保存クエリへの上書きになる。
+     *
+     * @param id ワークスペース ID
+     * @param tabId クエリタブの ID
+     * @param link ひも付ける保存クエリ
+     */
+    linkSavedQuery: (id, tabId, link) =>
+      mutate(id, (w) => ({
+        ...w,
+        tabs: w.tabs.map((tab) =>
+          tab.id === tabId && tab.kind === "query"
+            ? { ...tab, title: link.name, savedQuery: link }
+            : tab,
+        ),
+      })),
+    /**
+     * 削除した保存クエリへのひも付けを、すべてのワークスペースのタブから外す（見出しはそのまま）。
+     * 全接続共通の保存クエリは、ほかの接続のタブにもひも付いていることがあるため。
+     *
+     * @param savedQueryId 削除した保存クエリの ID
+     */
+    forgetSavedQuery: (savedQueryId) => {
+      /**
+       * 削除した保存クエリにひも付いたクエリタブかを返す。
+       *
+       * @param tab タブ
+       * @returns ひも付いていれば true
+       */
+      const isLinked = (tab: WorkspaceTab): tab is QueryTab =>
+        tab.kind === "query" && tab.savedQuery?.id === savedQueryId;
+      set({
+        workspaces: get().workspaces.map((w) =>
+          w.tabs.some(isLinked)
+            ? {
+                ...w,
+                tabs: w.tabs.map((tab) =>
+                  isLinked(tab) ? { ...tab, savedQuery: undefined } : tab,
+                ),
+              }
+            : w,
+        ),
+      });
+    },
     toggleSidebar: (id) => mutate(id, (w) => ({ ...w, sidebarCollapsed: !w.sidebarCollapsed })),
   };
 });

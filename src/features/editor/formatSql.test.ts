@@ -38,6 +38,9 @@ describe("formatSqlText", () => {
     expect(formatSqlText(sql, "sqlite", { keywordCase: "preserve", indent: "tab" })).toBe(
       "select\n\ta,\n\tb\nfrom\n\tt\nwhere\n\tc = 1",
     );
+    expect(formatSqlText(sql, "mysql", { keywordCase: "upper", indent: "none" })).toBe(
+      "SELECT\na,\nb\nFROM\nt\nWHERE\nc = 1",
+    );
   });
 
   it("構文を読めない SQL ではエラーにする", () => {

@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { api, errorMessage } from "../../lib/ipc";
+import { api, errorMessage, type SavedQuery } from "../../lib/ipc";
 import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/dialog";
 import { Checkbox, Field, Input } from "../../components/ui/field";
 import { toast } from "../../components/ui/toast";
 
 /**
- * エディタの SQL に名前を付けて保存するダイアログ。
+ * エディタの SQL に名前を付けて、新しい保存クエリとして保存するダイアログ。
  *
- * @param props 開閉状態・保存する SQL・接続定義の ID・保存後の処理
+ * @param props 開閉状態・保存する SQL・接続定義の ID・保存後の処理（保存した保存クエリを受け取る）
  * @returns ダイアログ
  */
 export function SaveQueryDialog({
@@ -22,7 +22,7 @@ export function SaveQueryDialog({
   sql: string;
   connectionId: string;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (query: SavedQuery) => void;
 }) {
   const [name, setName] = useState("");
   const [shared, setShared] = useState(false);
@@ -34,16 +34,16 @@ export function SaveQueryDialog({
   const save = async () => {
     setSaving(true);
     try {
-      await api.savedQuerySave({
+      const saved = await api.savedQuerySave({
         id: "",
         connectionId: shared ? null : connectionId,
         name: name.trim(),
         sql,
         updatedAt: 0,
       });
-      toast.success(`「${name.trim()}」を保存しました`);
+      toast.success(`「${saved.name}」を保存しました`);
       setName("");
-      onSaved();
+      onSaved(saved);
       onClose();
     } catch (error) {
       toast.error(errorMessage(error));

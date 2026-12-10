@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -22,7 +22,9 @@ import { CREATE_SELECT_EVENT } from "./createSelect";
 import { selectSql } from "./selectSql";
 import {
   EMPTY_SCHEMA_SELECTION,
+  isSelectAllKey,
   nextSchemaSelection,
+  selectAllSchemaSelection,
   selectionModeOf,
   type SchemaSelection,
   type SelectionModifiers,
@@ -88,8 +90,23 @@ function TableNode({
   const [open, setOpen] = useState(false);
   const [columns, setColumns] = useState<ColumnInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const pendingSelectSqlRef = useRef(false);
   const sessionId = workspace.session.sessionId;
   const exportsSelection = selected && selectedCount > 1;
+
+  /**
+   * メニューが閉じてフォーカスが戻るときに、メニューで選んだ「SELECT 文を作る」を行う。
+   * メニューで選んだときに入れると、閉じたメニューがフォーカスを元の場所へ戻し、SQL を入れたエディタから
+   * カーソルが外れてしまうため、戻すのをやめてから入れる。
+   *
+   * @param event フォーカスを戻すイベント
+   */
+  const onMenuCloseAutoFocus = (event: Event) => {
+    if (!pendingSelectSqlRef.current) return;
+    pendingSelectSqlRef.current = false;
+    event.preventDefault();
+    openSql(workspace.id, selectSql(database, [table.name], workspace.session.dialect));
+  };
 
   useEffect(() => {
     if (!open || columns !== null || error !== null) return;
@@ -117,8 +134,9 @@ function TableNode({
           },
           {
             label: "SELECT 文を作る",
-            onSelect: () =>
-              openSql(workspace.id, selectSql(database, [table.name], workspace.session.dialect)),
+            onSelect: () => {
+              pendingSelectSqlRef.current = true;
+            },
           },
           exportsSelection
             ? {
@@ -137,6 +155,7 @@ function TableNode({
                   }),
               },
         ]}
+        onCloseAutoFocus={onMenuCloseAutoFocus}
       >
         <div
           data-ui="tree-row"
@@ -203,9 +222,11 @@ function TableNode({
 
 /**
  * 今の DB のテーブル・ビューの一覧。最初に表示したときに読み込む（DB やスキーマが変わったら、作り直して読み直す）。
+ * 一覧の中にフォーカスがあり、テーブルを選んでいるときに ⌘A（Windows は Ctrl+A）を押すと、表示中のテーブルをすべて選ぶ。
+ * macOS ではボタンをクリックしてもボタンにフォーカスが移らないため、一覧自体をフォーカスできるようにしてキーを受け取る。
  *
  * @param props ワークスペース・DB 名・絞り込み文字列・選んでいるテーブル名・テーブルのクリックの処理・
- *   エクスポートの開始処理・選んだテーブルのエクスポートの開始処理
+ *   全選択の処理・エクスポートの開始処理・選んだテーブルのエクスポートの開始処理
  * @returns テーブル・ビューの行の並び
  */
 function TableList({
@@ -214,6 +235,7 @@ function TableList({
   filter,
   selectedNames,
   onSelectTable,
+  onSelectAll,
   onExport,
   onExportSelection,
 }: {
@@ -222,9 +244,11 @@ function TableList({
   filter: string;
   selectedNames: ReadonlySet<string>;
   onSelectTable: (name: string, visibleNames: string[], event: SelectionModifiers) => void;
+  onSelectAll: (visibleNames: string[]) => void;
   onExport: (target: ExportTarget) => void;
   onExportSelection: () => void;
 }) {
+  const platform = useAppearance((state) => state.platform);
   const [tables, setTables] = useState<TableInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const sessionId = workspace.session.sessionId;
@@ -245,7 +269,14 @@ function TableList({
   const visibleNames = visible.map((t) => t.name);
 
   return (
-    <>
+    <div
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (selectedNames.size === 0 || !isSelectAllKey(event, platform)) return;
+        event.preventDefault();
+        onSelectAll(visibleNames);
+      }}
+    >
       {error !== null && <LoadError indent="pl-2" message={error} onRetry={() => setError(null)} />}
       {tables === null && error === null && (
         <div className="py-0.5 pl-2 text-xs text-muted">読み込み中…</div>
@@ -268,14 +299,15 @@ function TableList({
           onExportSelection={onExportSelection}
         />
       ))}
-    </>
+    </div>
   );
 }
 
 /**
  * 今の DB のテーブル・ビュー → 列の順に展開できるスキーマツリー。必要になったときに読み込む。
  * DB の行は出さず、DB はショートカット（既定 ⌘K）かサイドバーの「…」で切り替える。DB が選ばれていなければ、選ぶよう案内する。
- * テーブルは複数選べ（⌘ / Ctrl で追加・解除、Shift で範囲）、選んだものをまとめてエクスポートできる。
+ * テーブルは複数選べ（⌘ / Ctrl で追加・解除、Shift で範囲、選んでいるときの ⌘A / Ctrl+A で表示中のものすべて）、
+ * 選んだものをまとめてエクスポートできる。
  * 「SELECT 文を作る」のショートカット（既定 ⇧⌘S）を受け取ると、選んでいるテーブルの SELECT 文を選んだ順に並べて新しいクエリタブに入れる。
  *
  * @param props ワークスペースとエクスポートの開始処理
@@ -351,6 +383,24 @@ export function SchemaTree({
     }));
   };
 
+  /**
+   * 表示中のテーブルをすべて選ぶ。スキーマを読み直した後は、前の選択の起点を引き継がない。
+   *
+   * @param database DB 名
+   * @param visibleNames その DB で表示中のテーブル名（表示順）
+   */
+  const selectAllTables = (database: string, visibleNames: string[]) => {
+    const schemaVersion = workspace.schemaVersion;
+    setSelectionState((current) => ({
+      schemaVersion,
+      selection: selectAllSchemaSelection(
+        current.schemaVersion === schemaVersion ? current.selection : EMPTY_SCHEMA_SELECTION,
+        database,
+        visibleNames,
+      ),
+    }));
+  };
+
   useEffect(() => {
     let cancelled = false;
     api
@@ -401,6 +451,7 @@ export function SchemaTree({
             onSelectTable={(name, visibleNames, event) =>
               selectTable(database, name, visibleNames, event)
             }
+            onSelectAll={(visibleNames) => selectAllTables(database, visibleNames)}
             onExport={onExport}
             onExportSelection={() =>
               onExport({ kind: "database", sessionId, database, tables: [...selection.names] })

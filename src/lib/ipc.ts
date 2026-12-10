@@ -74,7 +74,7 @@ export type Skin = string;
 
 export type KeywordCase = "upper" | "lower" | "preserve";
 
-export type SqlIndent = "spaces2" | "spaces4" | "tab";
+export type SqlIndent = "spaces2" | "spaces4" | "tab" | "none";
 
 export interface SqlFormatSettings {
   keywordCase: KeywordCase;
@@ -665,7 +665,7 @@ export const api = {
    */
   mysqldumpVersion: (path: string) => invoke<string>("mysqldump_version", { path }),
   /**
-   * ドロップされた SQL ファイル（.sql・UTF-8・10 MB まで）を読む。
+   * ドロップされた SQL ファイル（.sql・UTF-8）を読む。
    *
    * @param path ファイルの場所
    * @returns ファイル名と中身

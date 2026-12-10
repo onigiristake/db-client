@@ -6,6 +6,7 @@ import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/field";
 import { confirmDialog } from "../../components/ui/confirm";
 import { toast } from "../../components/ui/toast";
+import { useWorkspaces } from "../../stores/workspaces";
 
 const HISTORY_LIMIT = 300;
 
@@ -125,9 +126,9 @@ export function HistoryPanel({
 }
 
 /**
- * 保存クエリの一覧。押すとエディタに開く。
+ * 保存クエリの一覧。押すとエディタに開く。削除したら、その保存クエリにひも付いたタブのひも付けを外す。
  *
- * @param props 接続定義の ID・SQL を開く処理・再読み込みのきっかけ
+ * @param props 接続定義の ID・保存クエリを開く処理・再読み込みのきっかけ
  * @returns 保存クエリパネル
  */
 export function SavedQueriesPanel({
@@ -136,11 +137,12 @@ export function SavedQueriesPanel({
   refreshKey,
 }: {
   connectionId: string;
-  onOpen: (sql: string) => void;
+  onOpen: (query: SavedQuery) => void;
   refreshKey: number;
 }) {
   const [queries, setQueries] = useState<SavedQuery[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
+  const forgetSavedQuery = useWorkspaces((state) => state.forgetSavedQuery);
 
   useEffect(() => {
     let cancelled = false;
@@ -168,6 +170,7 @@ export function SavedQueriesPanel({
     if (!ok) return;
     try {
       await api.savedQueryDelete(query.id);
+      forgetSavedQuery(query.id);
       setReloadKey((key) => key + 1);
     } catch (error) {
       toast.error(errorMessage(error));
@@ -190,7 +193,7 @@ export function SavedQueriesPanel({
           <button
             type="button"
             className="min-w-0 flex-1 text-left"
-            onClick={() => onOpen(query.sql)}
+            onClick={() => onOpen(query)}
             title="エディタに開く"
           >
             <div className="flex items-center gap-1 text-xs font-semibold">
