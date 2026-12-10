@@ -37,6 +37,7 @@ pub enum SqlIndent {
     Spaces2,
     Spaces4,
     Tab,
+    None,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -408,6 +409,23 @@ mod tests {
         );
         let emptied: Settings = serde_json::from_str(r#"{"profiles": []}"#).unwrap();
         assert!(emptied.profiles.is_empty());
+    }
+
+    /// 字下げの設定を、画面と同じ名前（`spaces2`・`spaces4`・`tab`・`none`）で読み書きすることを確かめる。
+    #[test]
+    fn sql_indent_uses_screen_names() {
+        for (indent, name) in [
+            (SqlIndent::Spaces2, "spaces2"),
+            (SqlIndent::Spaces4, "spaces4"),
+            (SqlIndent::Tab, "tab"),
+            (SqlIndent::None, "none"),
+        ] {
+            assert_eq!(serde_json::to_value(indent).unwrap(), name);
+            assert_eq!(
+                serde_json::from_value::<SqlIndent>(serde_json::json!(name)).unwrap(),
+                indent
+            );
+        }
     }
 
     /// プロファイルの ID・名前の形と重なりを確かめることを確かめる。

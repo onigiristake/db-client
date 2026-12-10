@@ -1,7 +1,8 @@
 {
   "name": "db-client",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,6 +14,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "licenses": "node scripts/generate-licenses.mjs",
+    "release": "node scripts/release-build.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

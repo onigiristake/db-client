@@ -1,10 +1,17 @@
 import { formatDialect, mariadb, mysql, sqlite } from "sql-formatter";
-import type { Dialect, Driver, SqlFormatSettings } from "../../lib/ipc";
+import type { Dialect, Driver, SqlFormatSettings, SqlIndent } from "../../lib/ipc";
 import { splitStatements, statementAt } from "./splitStatements";
 
 const FORMAT_DIALECTS = { mysql, mariadb, sqlite } as const;
 const DEFAULT_TAB_WIDTH = 2;
 const WIDE_TAB_WIDTH = 4;
+const NO_INDENT_WIDTH = 0;
+const TAB_WIDTHS: Record<SqlIndent, number> = {
+  spaces2: DEFAULT_TAB_WIDTH,
+  spaces4: WIDE_TAB_WIDTH,
+  tab: DEFAULT_TAB_WIDTH,
+  none: NO_INDENT_WIDTH,
+};
 
 export interface FormatRange {
   from: number;
@@ -50,7 +57,7 @@ export function formatSqlText(text: string, driver: Driver, options: SqlFormatSe
     dialect: FORMAT_DIALECTS[driver],
     keywordCase: options.keywordCase,
     dataTypeCase: options.keywordCase,
-    tabWidth: options.indent === "spaces4" ? WIDE_TAB_WIDTH : DEFAULT_TAB_WIDTH,
+    tabWidth: TAB_WIDTHS[options.indent],
     useTabs: options.indent === "tab",
   });
 }
