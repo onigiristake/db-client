@@ -11,6 +11,7 @@ import { ChangeReviewDialog } from "../table/ChangeReviewDialog";
 import { RowKeyDialog } from "../table/RowKeyDialog";
 import { useRowEditing } from "../table/useRowEditing";
 import { isRerunnable } from "./resultTarget";
+import { nextSort, sortRows, type ColumnSort } from "./sortRows";
 import { useResultEditTarget, type RowKeyTarget } from "./useResultEditTarget";
 
 export interface ExecutionRecord {
@@ -30,6 +31,7 @@ interface RowsView {
 
 const NO_COLUMNS: ColumnMeta[] = [];
 const NO_ROWS: CellValue[][] = [];
+const NO_SORTS: Record<string, ColumnSort | null> = {};
 
 /**
  * 実行結果から、結果セットのタブとメッセージの一覧を作る。
@@ -86,11 +88,28 @@ function summarize(record: ExecutionRecord) {
 }
 
 /**
+ * 並べ替えた行を返す。行・列・並べ替えが変わらない間は同じ配列を返す（配列が替わると、ためた編集が捨てられるため）。
+ *
+ * @param rows 取得済みの行
+ * @param columns 列
+ * @param sort 並べ替え（なしなら null）
+ * @returns 並べ替えた行
+ */
+function useSortedRows(
+  rows: CellValue[][],
+  columns: ColumnMeta[],
+  sort: ColumnSort | null,
+): CellValue[][] {
+  return useMemo(() => sortRows(rows, columns, sort), [rows, columns, sort]);
+}
+
+/**
  * クエリの実行結果を表示する。結果セットはタブで切り替え、メッセージは別タブにまとめる。
  * ひとつのテーブルの列だけを読んだ結果で、主キー（なければ選んで保存した、行を特定する列）がそろっていれば、
  * テーブルのタブと同じく、セル編集・行の追加・削除・複製をためてまとめて適用できる。適用した後は、
  * その結果を出した文が SELECT・WITH なら再実行して結果を差し替える。編集できない結果には理由を添えて「閲覧のみ」と出す。
- * 未適用の変更があるときに結果タブを切り替えると、破棄してよいかを確かめる。
+ * 列見出しを押すと、取得済みの行だけを画面の中で並べ替える（SQL は再実行しない）。並べ替えは結果ごとに持ち、次の実行で解く。
+ * 未適用の変更があるときに結果タブを切り替えたり並べ替えたりすると、破棄してよいかを確かめる。
  *
  * @param props 実行結果・実行中か・セッション ID・接続定義の ID・方言・編集が禁止されている理由（禁止されていなければ null）・
  *   エクスポートの開始処理・結果を出した文の再実行・未適用の変更があるかの通知先
@@ -119,6 +138,7 @@ export function ResultsPanel({
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [runFor, setRunFor] = useState<number | null>(record?.runId ?? null);
+  const [sorts, setSorts] = useState(NO_SORTS);
   const [selectedRows, setSelectedRows] = useState<number[]>([]);
   const [rowKeyFor, setRowKeyFor] = useState<RowKeyTarget | null>(null);
   const saveRowKeys = useRowKeys((state) => state.save);
@@ -126,6 +146,7 @@ export function ResultsPanel({
   if (runFor !== runId) {
     setRunFor(runId);
     setSelected(null);
+    setSorts(NO_SORTS);
   }
 
   const summary = useMemo(() => (record ? summarize(record) : null), [record]);
@@ -138,6 +159,8 @@ export function ResultsPanel({
     : null;
   const activeView = summary?.views.find((v) => v.key === activeKey);
   const columns = activeView?.output.columns ?? NO_COLUMNS;
+  const sort = (activeKey && sorts[activeKey]) || null;
+  const rows = useSortedRows(activeView?.output.rows ?? NO_ROWS, columns, sort);
   const editState = useResultEditTarget({
     sessionId,
     connectionId,
@@ -151,7 +174,7 @@ export function ResultsPanel({
     sessionId,
     target: editable ? editState.target : null,
     columns: editable ? editState.columns : columns,
-    rows: activeView?.output.rows ?? NO_ROWS,
+    rows,
     onApplied: async () => {
       if (!activeView) return;
       if (isRerunnable(activeView.sql, dialect)) await onRefresh(activeView.resultIndex);
@@ -173,6 +196,16 @@ export function ResultsPanel({
     if (key === activeKey) return;
     if (!(await confirmDiscard())) return;
     setSelected(key);
+  };
+
+  /**
+   * 列見出しを押したときに、表示中の結果を並べ替える（昇順 → 降順 → なし）。未適用の変更があれば、破棄してよいかを確かめる。
+   *
+   * @param index 列番号
+   */
+  const onSort = async (index: number) => {
+    if (!activeKey || !(await confirmDiscard())) return;
+    setSorts((current) => ({ ...current, [activeKey]: nextSort(sort, index) }));
   };
 
   /**
@@ -319,6 +352,8 @@ export function ResultsPanel({
             rows={editing.gridRows}
             canEdit={editable ? editing.canEdit : undefined}
             onEdit={editable ? editing.onEdit : undefined}
+            sort={sort}
+            onSort={(index) => void onSort(index)}
             onSelectedRowsChange={setSelectedRows}
             extraMenuItems={
               editable

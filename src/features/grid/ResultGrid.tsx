@@ -19,16 +19,11 @@ import { Button } from "../../components/ui/button";
 import { toast } from "../../components/ui/toast";
 import { cellText, isTruncated, toTsv } from "./cellText";
 import { tabTarget } from "./cellNavigation";
+import { MIN_COLUMN_WIDTH, headerWidth } from "./columnWidth";
 
 const ROW_HEIGHT = 24;
 const HEADER_HEIGHT = 30;
 const GUTTER_WIDTH = 52;
-const MIN_COLUMN_WIDTH = 60;
-const MAX_COLUMN_WIDTH = 360;
-const CHAR_WIDTH = 7.4;
-const CELL_PADDING = 20;
-const SAMPLE_ROWS = 50;
-const MAX_SAMPLE_CHARS = 60;
 const LONG_TEXT_DISPLAY_CHARS = 200;
 const MAX_TITLE_LENGTH = 500;
 const ROW_OVERSCAN = 12;
@@ -62,26 +57,6 @@ interface ViewerState {
   value: string;
   truncated: boolean;
   editAt: CellPos | null;
-}
-
-/**
- * 見出しと先頭の行の文字数から、列の初期幅を決める。
- *
- * @param columns 列
- * @param rows 行
- * @returns 列ごとの幅（px）
- */
-function initialWidths(columns: ColumnMeta[], rows: GridRow[]): number[] {
-  return columns.map((column, index) => {
-    let longest = Math.max(column.name.length, column.typeName.length + 2);
-    for (const row of rows.slice(0, SAMPLE_ROWS)) {
-      longest = Math.max(longest, Math.min(cellText(row.cells[index]).length, MAX_SAMPLE_CHARS));
-    }
-    return Math.min(
-      MAX_COLUMN_WIDTH,
-      Math.max(MIN_COLUMN_WIDTH, longest * CHAR_WIDTH + CELL_PADDING),
-    );
-  });
 }
 
 /**
@@ -138,10 +113,11 @@ async function copyWithNotice(text: string, truncated: boolean): Promise<void> {
 
 /**
  * 行と列を仮想化した結果グリッド。範囲選択・コピー・並べ替え・列幅の変更・セル編集に対応する。
+ * 列の初期幅は見出しの長さだけで決め、値の長さでは変えない。
  * Tab（Shift+Tab）で右（左）のセルへ移り、セルの編集中なら値を確定して、移った先を続けて編集する。
  * 右クリックメニューには、コピー・表示・編集の項目の後ろに、呼び出し側から渡した項目を足せる。
  *
- * @param props 列・行・編集可否と編集時の処理・並べ替えの状態・選択行の通知先・右クリックメニューに足す項目
+ * @param props 列・行・編集可否と編集時の処理・並べ替えの状態（列は番号で示す）・選択行の通知先・右クリックメニューに足す項目
  * @returns グリッド
  */
 export function ResultGrid({
@@ -158,15 +134,15 @@ export function ResultGrid({
   rows: GridRow[];
   canEdit?: (row: number, col: number) => boolean;
   onEdit?: (row: number, col: number, value: string | null) => void;
-  sort?: { column: string; descending: boolean } | null;
-  onSort?: (column: string) => void;
+  sort?: { index: number; descending: boolean } | null;
+  onSort?: (index: number) => void;
   onSelectedRowsChange?: (rows: number[]) => void;
   extraMenuItems?: MenuItem[];
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const columnsKey = columns.map((c) => c.name).join("\u0000");
   const [widthsFor, setWidthsFor] = useState(columnsKey);
-  const [widths, setWidths] = useState(() => initialWidths(columns, rows));
+  const [widths, setWidths] = useState(() => columns.map(headerWidth));
   const [selection, setSelection] = useState<Selection | null>(null);
   const [editing, setEditing] = useState<EditingCell | null>(null);
   const [viewer, setViewer] = useState<ViewerState | null>(null);
@@ -177,7 +153,7 @@ export function ResultGrid({
 
   if (widthsFor !== columnsKey) {
     setWidthsFor(columnsKey);
-    setWidths(initialWidths(columns, rows));
+    setWidths(columns.map(headerWidth));
     setSelection(null);
     setEditing(null);
   }
@@ -551,7 +527,7 @@ export function ResultGrid({
               />
               {virtualColumns.map((vc) => {
                 const column = columns[vc.index]!;
-                const sorted = sort?.column === column.name;
+                const sorted = sort?.index === vc.index;
                 return (
                   <div
                     key={vc.key}
@@ -562,7 +538,7 @@ export function ResultGrid({
                     )}
                     style={{ left: vc.start, width: vc.size, height: HEADER_HEIGHT }}
                     title={`${column.name} (${column.typeName})`}
-                    onClick={() => onSort?.(column.name)}
+                    onClick={() => onSort?.(vc.index)}
                   >
                     <span className="truncate font-semibold">{column.name}</span>
                     <span className="truncate text-[10px] text-muted">{column.typeName}</span>

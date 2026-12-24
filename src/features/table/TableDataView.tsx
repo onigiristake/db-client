@@ -163,9 +163,11 @@ export const TableDataView = memo(function TableDataView({
   /**
    * 列見出しを押したときの並べ替え（昇順 → 降順 → なし）。
    *
-   * @param column 列名
+   * @param index 列番号
    */
-  const onSort = (column: string) => {
+  const onSort = (index: number) => {
+    const column = columns[index]?.name;
+    if (column === undefined) return;
     if (query.orderBy !== column)
       void changeQuery({ orderBy: column, descending: false, offset: 0 });
     else if (!query.descending) void changeQuery({ descending: true, offset: 0 });
@@ -304,7 +306,14 @@ export const TableDataView = memo(function TableDataView({
             rows={editing.gridRows}
             canEdit={editing.canEdit}
             onEdit={editing.onEdit}
-            sort={query.orderBy ? { column: query.orderBy, descending: query.descending } : null}
+            sort={
+              query.orderBy
+                ? {
+                    index: columns.findIndex((column) => column.name === query.orderBy),
+                    descending: query.descending,
+                  }
+                : null
+            }
             onSort={onSort}
             onSelectedRowsChange={setSelectedRows}
             extraMenuItems={[
